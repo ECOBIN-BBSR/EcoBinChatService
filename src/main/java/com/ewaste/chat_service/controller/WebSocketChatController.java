@@ -23,6 +23,8 @@ public class WebSocketChatController {
 
         Long senderId = request.senderId();
 
+        System.out.println("Received chat message: "
+                + request);
         chatService.sendMessage(
                 request.chatId(),
                 senderId,

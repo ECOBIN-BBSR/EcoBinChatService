@@ -16,6 +16,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/chats")
 @RequiredArgsConstructor
+@CrossOrigin(origins = "http://localhost:5173")
 public class ChatController {
 
     private final ChatRoomRepository chatRoomRepository;

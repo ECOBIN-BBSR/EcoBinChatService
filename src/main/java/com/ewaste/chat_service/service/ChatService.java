@@ -1,19 +1,25 @@
 package com.ewaste.chat_service.service;
 
 
+import com.ewaste.chat_service.dto.AcceptedBidResponse;
 import com.ewaste.chat_service.dto.MessageResponse;
 import com.ewaste.chat_service.entity.ChatRoom;
 import com.ewaste.chat_service.entity.Message;
 import com.ewaste.chat_service.repository.ChatRoomRepository;
 import com.ewaste.chat_service.repository.MessageRepository;
-
+import com.ewaste.chat_service.dto.ProductOwnerResponse;
+import com.ewaste.chat_service.service.ProductServiceClient;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import com.ewaste.chat_service.service.BidServiceClient;
-import com.ewaste.chat_service.dto.AcceptedBidResponse;
+//import com.ewaste.chat_service.dto.AcceptedBidResponse;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.CrossOrigin;
 
 import java.util.UUID;
 
@@ -22,6 +28,7 @@ import java.util.UUID;
 public class ChatService {
 
     private final BidServiceClient bidServiceClient;
+    private final ProductServiceClient productServiceClient;
 
     private final ChatRoomRepository chatRoomRepository;
     private final MessageRepository messageRepository;
@@ -92,51 +99,70 @@ public class ChatService {
         return response;
     }
 
-    public ChatRoom createOrGetChatRoom(
-            UUID bidId,
-            Long userId) {
 
-        // 1. Fetch bid details from BID_SERVICE
-        AcceptedBidResponse bid =
-                bidServiceClient.getBidById(bidId);
+    @Transactional
+    public ChatRoom createOrGetChatRoom(UUID bidId, Long userId) {
 
-        // 2. Verify that the bid is accepted
+        // 1. Fetch bid details from Bid Service
+        AcceptedBidResponse bid = bidServiceClient.getBidById(bidId);
+
+        if (bid == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND, "Bid not found"
+            );
+        }
+
+        // 2. Verify bid status
         if (!"ACCEPTED".equalsIgnoreCase(bid.status())) {
-            throw new RuntimeException(
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
                     "Chat can only be created for accepted bids"
             );
         }
 
-        // 3. Verify that the requesting user is buyer or seller
+        // 3. Map buyer ID from collectorId
+        Long buyerId = (long) bid.collectorId();
+
+        // 4. Fetch product details from Product Service
+        ProductOwnerResponse product =
+                productServiceClient.getProductById(bid.productId());
+
+        if (product == null || product.ownerId() == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Product owner not found"
+            );
+        }
+
+        // 5. Map seller ID from ownerId
+        Long sellerId = product.ownerId().longValue();
+
+        // 6. Verify requesting user is a participant
         boolean isParticipant =
-                java.util.Objects.equals(
-                        bid.buyerId(), userId)
-                        ||
-                        java.util.Objects.equals(
-                                bid.sellerId(), userId);
+                Objects.equals(userId, buyerId) ||
+                        Objects.equals(userId, sellerId);
 
         if (!isParticipant) {
-            throw new org.springframework.web.server.ResponseStatusException(
-                    org.springframework.http.HttpStatus.FORBIDDEN,
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
                     "You are not authorized to access this chat"
             );
         }
 
-        // 4. Check whether chat already exists
+        // 7. Retrieve existing chat room if available
         return chatRoomRepository.findByBidId(bidId)
                 .orElseGet(() -> {
 
-                    // 5. Create new chat room
                     ChatRoom room = new ChatRoom();
 
-                    room.setBidId(bid.bidId());
-                    room.setBuyerId(bid.buyerId());
-                    room.setSellerId(bid.sellerId());
+                    room.setBidId(bidId);
+                    room.setBuyerId(buyerId);
+                    room.setSellerId(sellerId);
                     room.setProductId(bid.productId());
                     room.setStatus("ACTIVE");
 
-                    // 6. Save and return
                     return chatRoomRepository.save(room);
                 });
     }
+
 }

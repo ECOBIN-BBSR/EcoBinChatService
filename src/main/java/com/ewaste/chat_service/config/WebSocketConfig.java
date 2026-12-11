@@ -61,7 +61,8 @@ public class WebSocketConfig
         registry.addEndpoint("/ws")
                 .setAllowedOrigins("http://localhost:3000")
                 .withSockJS();
-        registry.addEndpoint("/ws-native");
+        registry.addEndpoint("/ws-native")
+                .setAllowedOriginPatterns("http://localhost:5173");
     }
 
     @Override

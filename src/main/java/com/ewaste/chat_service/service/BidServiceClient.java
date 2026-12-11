@@ -20,7 +20,7 @@ public class BidServiceClient {
     public AcceptedBidResponse getBidById(UUID bidId) {
 
         return restClient.get()
-                .uri(bidServiceUrl + "/api/bids/{bidId}", bidId)
+                .uri(bidServiceUrl + "/api/v1/bids/{bidId}", bidId)
                 .retrieve()
                 .body(AcceptedBidResponse.class);
     }
