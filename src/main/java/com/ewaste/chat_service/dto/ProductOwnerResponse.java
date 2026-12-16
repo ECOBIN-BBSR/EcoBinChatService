@@ -4,5 +4,6 @@ import java.util.UUID;
 
 public record ProductOwnerResponse(
         UUID id,
-        Integer ownerId
+        Integer ownerId,
+        String productName
 ) {}

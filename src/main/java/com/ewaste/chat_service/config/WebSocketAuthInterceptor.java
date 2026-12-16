@@ -1,23 +1,34 @@
+
 package com.ewaste.chat_service.config;
 
 import com.ewaste.chat_service.repository.ChatRoomRepository;
 
 import lombok.RequiredArgsConstructor;
 
-import org.springframework.messaging.*;
-import org.springframework.messaging.simp.stomp.*;
+import org.springframework.messaging.Message;
+import org.springframework.messaging.MessageChannel;
+import org.springframework.messaging.simp.stomp.StompCommand;
+import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.ChannelInterceptor;
+
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtException;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+
 import org.springframework.stereotype.Component;
 
-import java.security.Principal;
+import java.util.regex.Pattern;
 
 @Component
 @RequiredArgsConstructor
-public class WebSocketAuthInterceptor
-        implements ChannelInterceptor {
+public class WebSocketAuthInterceptor implements ChannelInterceptor {
 
     private final ChatRoomRepository chatRoomRepository;
+    private final JwtDecoder jwtDecoder;
+
+    private static final String CHAT_TOPIC_PREFIX = "/topic/chats/";
 
     @Override
     public Message<?> preSend(
@@ -27,28 +38,85 @@ public class WebSocketAuthInterceptor
         StompHeaderAccessor accessor =
                 StompHeaderAccessor.wrap(message);
 
-        if (accessor.getCommand() == StompCommand.SUBSCRIBE) {
+        StompCommand command = accessor.getCommand();
+
+        // 1. Authenticate the WebSocket connection
+        if (StompCommand.CONNECT.equals(command)) {
+
+            String authorization =
+                    accessor.getFirstNativeHeader("Authorization");
+
+            if (authorization == null ||
+                    !authorization.startsWith("Bearer ")) {
+
+                throw new AccessDeniedException(
+                        "Missing or invalid Authorization header"
+                );
+            }
+
+            String token = authorization.substring(7);
+
+            try {
+                Jwt jwt = jwtDecoder.decode(token);
+
+                String userId = jwt.getSubject();
+
+                if (userId == null ||
+                        !userId.matches("\\d+")) {
+
+                    throw new AccessDeniedException(
+                            "Invalid user ID in JWT"
+                    );
+                }
+
+                // Attach authenticated identity to STOMP session
+                accessor.setUser(new JwtAuthenticationToken(jwt));
+
+            } catch (JwtException ex) {
+
+                throw new AccessDeniedException(
+                        "Invalid or expired JWT token"
+                );
+            }
+        }
+
+        // 2. Authorize chat subscription
+        if (StompCommand.SUBSCRIBE.equals(command)) {
 
             String destination = accessor.getDestination();
 
             if (destination != null &&
-                    destination.startsWith("/topic/chats/")) {
+                    destination.startsWith(CHAT_TOPIC_PREFIX)) {
 
-                Principal principal = accessor.getUser();
+                var principal = accessor.getUser();
 
                 if (principal == null) {
                     throw new AccessDeniedException(
-                            "Authentication required");
+                            "Authentication required"
+                    );
                 }
 
-                Long userId =
-                        Long.parseLong(principal.getName());
+                String userIdValue = principal.getName();
 
-                Long chatId = Long.parseLong(
-                        destination.substring(
-                                "/topic/chats/".length()
-                        )
-                );
+                if (userIdValue == null ||
+                        !userIdValue.matches("\\d+")) {
+
+                    throw new AccessDeniedException(
+                            "Invalid authenticated user"
+                    );
+                }
+
+                String chatIdValue =
+                        destination.substring(CHAT_TOPIC_PREFIX.length());
+
+                if (!chatIdValue.matches("\\d+")) {
+                    throw new AccessDeniedException(
+                            "Invalid chat ID"
+                    );
+                }
+
+                Long userId = Long.parseLong(userIdValue);
+                Long chatId = Long.parseLong(chatIdValue);
 
                 boolean allowed =
                         chatRoomRepository
@@ -59,7 +127,8 @@ public class WebSocketAuthInterceptor
 
                 if (!allowed) {
                     throw new AccessDeniedException(
-                            "You cannot access this chat");
+                            "You cannot access this chat"
+                    );
                 }
             }
         }

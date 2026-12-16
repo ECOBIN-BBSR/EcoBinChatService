@@ -39,6 +39,9 @@ public class ChatRoom {
     @Column(name = "bid_id", nullable = false, unique = true)
     private UUID bidId;
 
+    @Column(name = "product_name", nullable = false)
+    private String productName;
+
     private LocalDateTime createdAt = LocalDateTime.now();
 
     private String status = "ACTIVE";

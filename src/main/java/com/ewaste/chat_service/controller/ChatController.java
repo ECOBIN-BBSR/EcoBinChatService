@@ -1,5 +1,6 @@
 package com.ewaste.chat_service.controller;
 
+import com.ewaste.chat_service.dto.MessageResponse;
 import com.ewaste.chat_service.entity.ChatRoom;
 import com.ewaste.chat_service.repository.ChatRoomRepository;
 import com.ewaste.chat_service.repository.MessageRepository;
@@ -8,6 +9,7 @@ import com.ewaste.chat_service.service.ChatService;
 import lombok.RequiredArgsConstructor;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -16,7 +18,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/chats")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "http://localhost:5173")
+//@CrossOrigin(origins = "http://localhost:5173")
 public class ChatController {
 
     private final ChatRoomRepository chatRoomRepository;
@@ -37,6 +39,7 @@ public class ChatController {
     }
 
     // Get message history
+    @Transactional(readOnly = true)
     @GetMapping("/{chatId}/messages")
     public ResponseEntity<?> getMessages(
             @PathVariable Long chatId,
@@ -58,6 +61,15 @@ public class ChatController {
         return ResponseEntity.ok(
                 messageRepository
                         .findByChatRoomIdOrderBySentAtAsc(chatId)
+                        .stream()
+                        .map(message -> new MessageResponse(
+                                message.getId(),
+                                chatId,
+                                message.getSenderId(),
+                                message.getContent(),
+                                message.getSentAt()
+                        ))
+                        .toList()
         );
     }
 

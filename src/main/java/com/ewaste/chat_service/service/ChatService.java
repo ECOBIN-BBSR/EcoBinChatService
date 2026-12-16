@@ -158,6 +158,7 @@ public class ChatService {
                     room.setBidId(bidId);
                     room.setBuyerId(buyerId);
                     room.setSellerId(sellerId);
+                    room.setProductName(product.productName());
                     room.setProductId(bid.productId());
                     room.setStatus("ACTIVE");
 
