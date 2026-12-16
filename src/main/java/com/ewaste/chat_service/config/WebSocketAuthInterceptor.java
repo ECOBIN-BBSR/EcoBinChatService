@@ -10,7 +10,7 @@ import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.ChannelInterceptor;
-
+import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -18,8 +18,6 @@ import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
 import org.springframework.stereotype.Component;
-
-import java.util.regex.Pattern;
 
 @Component
 @RequiredArgsConstructor
@@ -36,7 +34,16 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
             MessageChannel channel) {
 
         StompHeaderAccessor accessor =
-                StompHeaderAccessor.wrap(message);
+                MessageHeaderAccessor.getAccessor(
+                        message,
+                        StompHeaderAccessor.class
+                );
+
+        if (accessor == null) {
+            throw new IllegalStateException(
+                    "STOMP header accessor is unavailable"
+            );
+        }
 
         StompCommand command = accessor.getCommand();
 
@@ -61,6 +68,9 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
 
                 String userId = jwt.getSubject();
 
+                // DEBUG LOG
+                System.out.println("JWT Subject: " + jwt.getSubject());
+
                 if (userId == null ||
                         !userId.matches("\\d+")) {
 
@@ -81,22 +91,33 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
         }
 
         // 2. Authorize chat subscription
+
         if (StompCommand.SUBSCRIBE.equals(command)) {
 
+            System.out.println(">>> SUBSCRIBE command received");
+
             String destination = accessor.getDestination();
+
+            System.out.println("SUBSCRIBE Destination: " + destination);
 
             if (destination != null &&
                     destination.startsWith(CHAT_TOPIC_PREFIX)) {
 
                 var principal = accessor.getUser();
 
+                System.out.println("Principal: " + principal);
+
                 if (principal == null) {
+                    System.out.println("ERROR: Principal is NULL");
+
                     throw new AccessDeniedException(
                             "Authentication required"
                     );
                 }
 
                 String userIdValue = principal.getName();
+
+                System.out.println("Authenticated User: " + userIdValue);
 
                 if (userIdValue == null ||
                         !userIdValue.matches("\\d+")) {
@@ -109,6 +130,8 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
                 String chatIdValue =
                         destination.substring(CHAT_TOPIC_PREFIX.length());
 
+                System.out.println("Chat ID from destination: " + chatIdValue);
+
                 if (!chatIdValue.matches("\\d+")) {
                     throw new AccessDeniedException(
                             "Invalid chat ID"
@@ -119,11 +142,12 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
                 Long chatId = Long.parseLong(chatIdValue);
 
                 boolean allowed =
-                        chatRoomRepository
-                                .existsByIdAndBuyerIdOrIdAndSellerId(
-                                        chatId, userId,
-                                        chatId, userId
-                                );
+                        chatRoomRepository.existsByIdAndBuyerIdOrIdAndSellerId(
+                                chatId, userId,
+                                chatId, userId
+                        );
+
+                System.out.println("Subscription Allowed: " + allowed);
 
                 if (!allowed) {
                     throw new AccessDeniedException(
@@ -132,6 +156,7 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
                 }
             }
         }
+
 
         return message;
     }

@@ -1,3 +1,4 @@
+
 package com.ewaste.chat_service.controller;
 
 import com.ewaste.chat_service.dto.MessageResponse;
@@ -9,6 +10,8 @@ import com.ewaste.chat_service.service.ChatService;
 import lombok.RequiredArgsConstructor;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
@@ -18,17 +21,18 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/chats")
 @RequiredArgsConstructor
-//@CrossOrigin(origins = "http://localhost:5173")
 public class ChatController {
 
     private final ChatRoomRepository chatRoomRepository;
     private final MessageRepository messageRepository;
     private final ChatService chatService;
 
-    // Get all chats belonging to a user
+    // Get all chats belonging to the authenticated user
     @GetMapping
     public ResponseEntity<?> getMyChats(
-            @RequestParam Long userId) {
+            @AuthenticationPrincipal Jwt jwt) {
+
+        Long userId = Long.parseLong(jwt.getSubject());
 
         List<ChatRoom> chats =
                 chatRoomRepository.findByBuyerIdOrSellerId(
@@ -43,7 +47,9 @@ public class ChatController {
     @GetMapping("/{chatId}/messages")
     public ResponseEntity<?> getMessages(
             @PathVariable Long chatId,
-            @RequestParam Long userId) {
+            @AuthenticationPrincipal Jwt jwt) {
+
+        Long userId = Long.parseLong(jwt.getSubject());
 
         ChatRoom room = chatRoomRepository.findById(chatId)
                 .orElseThrow(() ->
@@ -77,7 +83,9 @@ public class ChatController {
     @PostMapping("/bids/{bidId}")
     public ResponseEntity<ChatRoom> createChat(
             @PathVariable UUID bidId,
-            @RequestParam Long userId) {
+            @AuthenticationPrincipal Jwt jwt) {
+
+        Long userId = Long.parseLong(jwt.getSubject());
 
         ChatRoom room =
                 chatService.createOrGetChatRoom(bidId, userId);

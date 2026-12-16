@@ -1,6 +1,5 @@
 package com.ewaste.chat_service.service;
 
-
 import com.ewaste.chat_service.dto.AcceptedBidResponse;
 import com.ewaste.chat_service.dto.MessageResponse;
 import com.ewaste.chat_service.entity.ChatRoom;
@@ -15,14 +14,19 @@ import com.ewaste.chat_service.service.BidServiceClient;
 //import com.ewaste.chat_service.dto.AcceptedBidResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.CrossOrigin;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.web.client.RestClientException;
 
 import java.util.UUID;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ChatService {
@@ -47,6 +51,11 @@ public class ChatService {
                 .orElseThrow(() ->
                         new RuntimeException("Chat not found"));
 
+        System.out.println("Chat ID: " + room.getId());
+        System.out.println("Buyer ID: " + room.getBuyerId());
+        System.out.println("Seller ID: " + room.getSellerId());
+        System.out.println("Sender ID: " + senderId);
+        System.out.println("Chat Status: " + room.getStatus());
         // Check whether sender is a participant
 
         boolean isParticipant =
@@ -103,8 +112,33 @@ public class ChatService {
     @Transactional
     public ChatRoom createOrGetChatRoom(UUID bidId, Long userId) {
 
+        // Get JWT from the current authenticated request
+        var authentication =
+                SecurityContextHolder.getContext().getAuthentication();
+
+        if (!(authentication instanceof JwtAuthenticationToken jwtAuth)) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "JWT authentication is required"
+            );
+        }
+
+        String accessToken = jwtAuth.getToken().getTokenValue();
         // 1. Fetch bid details from Bid Service
-        AcceptedBidResponse bid = bidServiceClient.getBidById(bidId);
+        AcceptedBidResponse bid;
+
+        try {
+            log.info("Calling Bid Service for bidId: {}", bidId);
+
+            bid = bidServiceClient.getBidById(bidId, accessToken);
+
+            log.info("Bid Service response received. Status: {}",
+                    bid != null ? bid.status() : "null");
+
+        } catch (RestClientException ex) {
+            log.error("Bid Service call failed", ex);
+            throw ex;
+        }
 
         if (bid == null) {
             throw new ResponseStatusException(
@@ -124,8 +158,24 @@ public class ChatService {
         Long buyerId = (long) bid.collectorId();
 
         // 4. Fetch product details from Product Service
-        ProductOwnerResponse product =
-                productServiceClient.getProductById(bid.productId());
+        ProductOwnerResponse product;
+
+        try {
+            log.info("Calling Product Service for productId: {}",
+                    bid.productId());
+
+            product = productServiceClient.getProductById(
+                    bid.productId(),
+                    accessToken
+            );
+
+            log.info("Product Service response received. Product: {}",
+                    product != null ? product.name() : "null");
+
+        } catch (RestClientException ex) {
+            log.error("Product Service call failed", ex);
+            throw ex;
+        }
 
         if (product == null || product.ownerId() == null) {
             throw new ResponseStatusException(
@@ -158,7 +208,7 @@ public class ChatService {
                     room.setBidId(bidId);
                     room.setBuyerId(buyerId);
                     room.setSellerId(sellerId);
-                    room.setProductName(product.productName());
+                    room.setProductName(product.name());
                     room.setProductId(bid.productId());
                     room.setStatus("ACTIVE");
 
