@@ -66,7 +66,8 @@ public class WebSocketConfig
 //                .setAllowedOrigins("http://localhost:3000")
 //                .withSockJS();
         registry.addEndpoint("/ws-native")
-                .setAllowedOriginPatterns("http://localhost:5173");
+                .setAllowedOriginPatterns("http://localhost:5173",
+                        "https://ecobinui.onrender.com");
     }
 
     @Override
