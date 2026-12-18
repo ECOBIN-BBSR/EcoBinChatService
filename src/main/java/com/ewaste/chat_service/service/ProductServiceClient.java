@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import org.springframework.http.HttpHeaders;
 
 import java.util.UUID;
 
@@ -17,10 +18,11 @@ public class ProductServiceClient {
     @Value("${product-service.url}")
     private String productServiceUrl;
 
-    public ProductOwnerResponse getProductById(UUID productId) {
+    public ProductOwnerResponse getProductById(UUID productId, String accessToken) {
 
         return restClient.get()
                 .uri(productServiceUrl + "/api/v1/products/{id}", productId)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
                 .retrieve()
                 .body(ProductOwnerResponse.class);
     }
